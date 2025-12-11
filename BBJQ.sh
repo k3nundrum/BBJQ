@@ -34,6 +34,28 @@ if ((${#COMPS[@]})); then
     "${COMPS[@]}" | sort -u > bh_out/rbcd_computers.txt
   jq -r '.data[].Properties | select(.haslaps==true) | .name' \
     "${COMPS[@]}" | sort -u > bh_out/laps_present.txt
+
+  # Computers with SPNs that are in DA
+  jq -r '.data[].Properties
+         | select(
+             ((.serviceprincipalnames // []) | length) > 0
+             and ((.memberof // []) | join(" ") | test("CN=Domain Admins,"; "i"))
+           )
+         | .name' \
+    "${COMPS[@]}" | sort -u > bh_out/computers_spn_da.txt
+
+  # Computers with SPNs that are in EA
+  jq -r '.data[].Properties
+         | select(
+             ((.serviceprincipalnames // []) | length) > 0
+             and ((.memberof // []) | join(" ") | test("CN=Enterprise Admins,"; "i"))
+           )
+         | .name' \
+    "${COMPS[@]}" | sort -u > bh_out/computers_spn_ea.txt
+
+  # Combined: Computers with SPNs that are DA or EA
+  sort -u bh_out/computers_spn_da.txt bh_out/computers_spn_ea.txt \
+    > bh_out/computers_spn_da_or_ea.txt
 else
   out "[-] No *_computers.json files found."
 fi
@@ -57,6 +79,30 @@ if ((${#USERS[@]})); then
     "${USERS[@]}" | sort -u > bh_out/users_pwdneverexpires.txt
   jq -r '.data[].Properties | select(.passwordnotreqd==true) | .samaccountname' \
     "${USERS[@]}" | sort -u > bh_out/users_pwdnotreqd.txt
+
+  # SPN-bearing enabled users that are Domain Admins
+  jq -r '.data[].Properties
+         | select(
+             .enabled == true
+             and ((.serviceprincipalnames // []) | length) > 0
+             and ((.memberof // []) | join(" ") | test("CN=Domain Admins,"; "i"))
+           )
+         | .samaccountname' \
+    "${USERS[@]}" | sort -u > bh_out/users_spn_da.txt
+
+  # SPN-bearing enabled users that are Enterprise Admins
+  jq -r '.data[].Properties
+         | select(
+             .enabled == true
+             and ((.serviceprincipalnames // []) | length) > 0
+             and ((.memberof // []) | join(" ") | test("CN=Enterprise Admins,"; "i"))
+           )
+         | .samaccountname' \
+    "${USERS[@]}" | sort -u > bh_out/users_spn_ea.txt
+
+  # Combined: SPN-bearing enabled users that are DA or EA
+  sort -u bh_out/users_spn_da.txt bh_out/users_spn_ea.txt \
+    > bh_out/users_spn_da_or_ea.txt
 else
   out "[-] No *_users.json files found."
 fi
@@ -82,12 +128,14 @@ summary "Domain Controllers"        bh_out/dcs.txt
 summary "Unconstrained Delegation"  bh_out/unconstrained_delegation.txt
 summary "RBCD Computers"            bh_out/rbcd_computers.txt
 summary "LAPS Present"              bh_out/laps_present.txt
+summary "Computers DA/EA with SPNs" bh_out/computers_spn_da_or_ea.txt
 summary "Users (UPN)"               bh_out/users_upn.txt
 summary "Users (sAM)"               bh_out/users_sam.txt
 summary "Enabled Users"             bh_out/users_enabled.txt
 summary "AS-REP Roastable"          bh_out/users_asrep.txt
 summary "Kerberoastable"            bh_out/users_kerberoast.txt
 summary "AdminCount=1"              bh_out/users_admincount.txt
+summary "DA/EA with SPNs"           bh_out/users_spn_da_or_ea.txt
 summary "Pwd Never Expires"         bh_out/users_pwdneverexpires.txt
 summary "Password Not Required"     bh_out/users_pwdnotreqd.txt
 hr
